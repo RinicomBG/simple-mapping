@@ -20,6 +20,7 @@ locations for an area around a latitude and longitude.
 
 ## Quick Docker Usage
 
+```
 docker volume create osm-data
 
 docker run \
@@ -35,6 +36,7 @@ docker run \
     -v osm-data:/data/database/ \
     overv/openstreetmap-tile-server \
     run
+```
 
 ### Creating a Docker Container
 
