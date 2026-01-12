@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Map Controller</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      text-align: center;
+      margin-top: 50px;
+    }
+
+    .coord-inputs {
+      margin-bottom: 30px;
+    }
+
+    .coord-inputs label {
+      display: block;
+      margin: 10px;
+    }
+
+    .coord-inputs input {
+      font-size: 16px;
+      padding: 5px;
+      width: 200px;
+      text-align: center;
+    }
+
+    .button-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 100px);
+      grid-template-rows: repeat(2, 60px);
+      gap: 10px;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .button-grid button {
+      font-size: 16px;
+      padding: 10px;
+    }
+
+	.button-grid .wide-button {
+		grid-column: span 3;
+	}
+  </style>
+</head>
+<body>
+
+  <div class="coord-inputs">
+<label for="actionSelect">Choose an action:</label>
+<select id="actionSelect">
+  <option value="setdot">setdot</option>
+  <option value="reloadat">reloadat</option>
+  <option value="movemap">movemap</option>
+  <option value="refresh">refresh</option>
+</select>
+    <label>
+      Latitude:
+      <input type="text" id="latitude" value="37.5665"/>
+    </label>
+    <label>
+      Longitude:
+      <input type="text" id="longitude" value="126.9780"/>
+    </label>
+    <label>
+      Zoom Level:
+      <input type="text" id="zoomLevel" value="18"/>
+    </label>
+  </div>
+
+  <div class="button-grid">
+    <button disabled>space</button>
+    <button id="up">up</button>
+    <button disabled>space</button>
+    <button id="left">left</button>
+    <button id="down">down</button>
+    <button id="right">right</button>
+	<button id="send" class="wide-button">send</button>
+  </div>
+
+  <script>
+  document.addEventListener('DOMContentLoaded', function() {
+    const latInput = document.getElementById('latitude');
+    const lonInput = document.getElementById('longitude');
+    const step = 0.0001;
+			var url = new URL(window.location.href);
+			var jsonRpcService = new JsonRpcService('ws://' + url.hostname + ':9000', 'watchman_map');
+
+	  const sendUpdate = (latitude, longitude, zoomLevel) => {
+		  const comboBox = document.getElementById('actionSelect');
+		  const action = comboBox.value;
+		  console.log("lat " + latitude + " lon " + longitude + " zoom " + zoomLevel + " action " + action);
+		  jsonRpcService.sendMessage('watchman_map', {"jsonrpc":"2.0","method":action,"id":null,"params":{"latitude":parseFloat(latitude),"longitude":parseFloat(longitude),"zoom":parseInt(zoomLevel)}});
+	  };
+
+    const updateValue = (input, delta) => {
+      let value = parseFloat(input.value);
+      if (isNaN(value)) value = 0;
+      value += delta;
+      input.value = value.toFixed(4);
+		sendUpdate(latInput.value, lonInput.value, zoomLevel.value);
+    };
+
+    document.getElementById('up').addEventListener('click', () => {
+      updateValue(latInput, step);
+    });
+
+    document.getElementById('down').addEventListener('click', () => {
+      updateValue(latInput, -step);
+    });
+
+    document.getElementById('left').addEventListener('click', () => {
+      updateValue(lonInput, -step);
+    });
+
+    document.getElementById('right').addEventListener('click', () => {
+      updateValue(lonInput, step);
+    });
+
+	  document.getElementById('send').addEventListener('click', () => { sendUpdate(latInput.value, lonInput.value, zoomLevel.value); });
+  });
+  </script>
+		<script src="res/mqtt.min.js"></script>
+		<script src="res/jsonrpcovermqtt.js"></script>
+
+</body>
+</html>
+

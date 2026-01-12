@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en_GB">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="color-scheme" content="dark light" />
+		<link rel="stylesheet" href="res/style.css" />
+	</head>
+	<body>
+		<div id="map-container" class="map-container">
+			<div id="map-tile-container" class="map-tile-container" style="top: 0px; left: 0px;">
+			</div>
+			<canvas id="map-canvas-overlay" class="map-canvas-overlay"></canvas>
+		</div>
+		<script>
+		document.addEventListener('DOMContentLoaded', function() {
+			var simpleMap = new SimpleMap(document.getElementById('map-container'));
+			var mapZoomLevel = 10;
+			// TODO: fix this (zoom level to be correctly handled.
+			var url = new URL(window.location.href);
+			var jsonRpcService = new JsonRpcService('ws://' + url.hostname + ':9000', 'watchman_map');
+			//var jsonRpcService = new JsonRpcService('wss://' + url.hostname + ':8443', 'watchman_map');
+			var onMessageReceived = function(topic, message) {
+				var method = message["method"];
+				if (method === "finger") {
+					jsonRpcService.sendMessage('watchman_map', {"jsonrpc":"2.0","id":message["id"],"result":this.clientId});
+				}
+				if (method === "refresh") {
+					location.reload();
+				}
+				if (method === "setdot") {
+					const dotname = message["params"]["dotname"];
+					const lat = message["params"]["latitude"];
+					const lon = message["params"]["longitude"];
+					var wsg86TileLoc = latLonToTile(lat, lon, mapZoomLevel);
+					var canvasLoc = simpleMap.getOverlayLocation(wsg86TileLoc.x, wsg86TileLoc.y);
+					window.dotAnimator.x = canvasLoc.x;
+					window.dotAnimator.y = canvasLoc.y;
+				}
+				if (method === "movemap") {
+					const lat = message["params"]["latitude"];
+					const lon = message["params"]["longitude"];
+					//const zoomLevel = message["params"]["zoom"];
+					var wsg86TileLoc = latLonToTile(lat, lon, mapZoomLevel);
+					simpleMap.centre(wsg86TileLoc.x, wsg86TileLoc.y);
+				}
+				if (method === "reloadat") {
+					const lat = message["params"]["latitude"];
+					const lon = message["params"]["longitude"];
+					const zoomLevel = message["params"]["zoom"];
+					const wsg86TileLoc = latLonToTile(lat, lon, zoomLevel);
+					mapZoomLevel = zoomLevel;
+					simpleMap.clearTiles();
+					simpleMap.addTiles(zoomLevel, Math.floor(wsg86TileLoc.x - 8), Math.floor(wsg86TileLoc.y - 4), 16, 8);
+					simpleMap.centre(wsg86TileLoc.x, wsg86TileLoc.y);
+				}
+			};
+			jsonRpcService.onMethodCalled = onMessageReceived;
+			const hash = window.location.hash.substring(1) || '/';
+			const [path, queryString] = hash.split('?');
+			const query = new URLSearchParams(queryString);
+			const initialLat = Number(query.get('lat') || "37.5665");
+			const initialLon = Number(query.get('lon') || "126.9780");
+			const initialZoom = Number(query.get('zoom') || '10');
+			mapZoomLevel = initialZoom;
+			var wsg86TileLoc = latLonToTile(initialLat, initialLon, mapZoomLevel);
+			//simpleMap.addTiles(32256, 21024, 5, 5);
+			//simpleMap.addTiles(18, 223548, 101530, 40, 32);
+			//simpleMap.addTiles(mapZoomLevel, Math.floor(wsg86TileLoc.x) - 20, Math.floor(wsg86TileLoc.y) - 16, 40, 32);
+			simpleMap.addTiles(mapZoomLevel, Math.floor(wsg86TileLoc.x) - 8, Math.floor(wsg86TileLoc.y) - 4, 16, 8);
+			simpleMap.centre(wsg86TileLoc.x, wsg86TileLoc.y);
+			//simpleMap.centre(1, 1);
+			//simpleMap.centre(223568.5, 101547);
+			//var simpleOverlay = new SimpleOverlay(document.getElementById('map-canvas-overlay'));
+			//simpleOverlay.setSize(256, 256);
+			//simpleOverlay.drawPin();
+			var dotAnimator = new DotAnimator(document.getElementById('map-canvas-overlay'));
+			window.addEventListener('resize', function(evt) {
+				var element = document.getElementById('map-container');
+				dotAnimator.onResize(element);
+				simpleMap.centre(simpleMap.centreLocation.x, simpleMap.centreLocation.y);
+			});
+			var element = document.getElementById('map-container');
+			dotAnimator.onResize(element);
+			dotAnimator.start();
+			window.dotAnimator = dotAnimator;
+			window.simpleMap = simpleMap;
+
+// stuff for dragging
+// Get the container element
+const container = document.getElementById('map-tile-container');
+//const container = document.getElementById('map-canvas-overlay');
+
+let isDragging = false;
+let initialX;
+let initialY;
+let xOffset = 0;
+let yOffset = 0;
+
+// Function to handle the start of the drag
+function dragStart(e) {
+  initialX = e.clientX - xOffset;
+  initialY = e.clientY - yOffset;
+
+  if (e.target === container) {
+    isDragging = true;
+  }
+}
+
+// Function to handle the dragging motion
+function drag(e) {
+  if (isDragging) {
+    e.preventDefault();
+    xOffset = e.clientX - initialX;
+    yOffset = e.clientY - initialY;
+
+    setTranslate(xOffset, yOffset, container);
+  }
+}
+
+// Function to handle the end of the drag
+function dragEnd(e) {
+  initialX = xOffset;
+  initialY = yOffset;
+  isDragging = false;
+}
+
+// Function to apply the CSS transform
+function setTranslate(xPos, yPos, el) {
+	el.style.transform = `translate3d(${xPos}px, ${yPos}px, 0)`;
+	//console.log("X: " + xPos + " Y: " + yPos);
+}
+
+// Add event listeners
+container.addEventListener('mousedown', dragStart);
+document.addEventListener('mouseup', dragEnd);
+document.addEventListener('mousemove', drag);
+
+		});
+		</script>
+		<script src="res/mapper.js"></script>
+		<script src="res/mqtt.min.js"></script>
+		<script src="res/jsonrpcovermqtt.js"></script>
+	</body>
+</html>
